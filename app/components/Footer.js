@@ -1,9 +1,15 @@
 'use client';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Heart, Mail, Phone, MapPin, ArrowRight } from 'lucide-react';
 
 export default function Footer() {
+  const pathname = usePathname();
   const currentYear = new Date().getFullYear();
+
+  if (pathname?.startsWith('/admin')) {
+    return null;
+  }
 
   return (
     <footer className="footer">

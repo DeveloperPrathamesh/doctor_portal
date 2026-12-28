@@ -126,3 +126,25 @@ export const updateDoctorProfileSchema = z.object({
         .max(30, "A doctor can list at most 30 qualifications")
         .optional(),
 });
+
+export const DOCTOR_DOCUMENT_TYPES = [
+    "MEDICAL_REGISTRATION_CERTIFICATE",
+    "DEGREE_CERTIFICATE",
+    "ADDITIONAL_QUALIFICATION",
+    "IDENTITY_VERIFICATION",
+];
+
+export const uploadDoctorDocumentSchema = z.object({
+    documentType: z.preprocess(
+        (val) => (typeof val === "string" ? val.trim().toUpperCase() : val),
+        z.enum(DOCTOR_DOCUMENT_TYPES, {
+            error: `documentType must be one of: ${DOCTOR_DOCUMENT_TYPES.join(", ")}`,
+        })
+    ),
+    documentLabel: nullableTrimmedString(150),
+});
+
+export const documentIdParamSchema = z.coerce
+    .number({ error: "Document ID must be a valid positive integer" })
+    .int("Document ID must be an integer")
+    .positive("Document ID must be a positive integer");

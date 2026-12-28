@@ -261,7 +261,19 @@ export const registerDoctorSchema = z.object({
         .regex(/\d/, "Password must contain at least one number")
         .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
 
-    medicalRegistrationNumber: requiredTrimmedString("medicalRegistrationNumber", 80),
+    medicalRegistrationNumber: z
+        .string({ error: "Medical registration number is required" })
+        .trim()
+        .min(4, "Medical registration number must be at least 4 characters long")
+        .max(80, "Medical registration number must not exceed 80 characters")
+        .regex(
+            /^[A-Za-z0-9][A-Za-z0-9\s/.\-]*$/,
+            "Medical registration number may only contain letters, numbers, spaces, '/', '-', or '.'"
+        )
+        .regex(
+            /\d/,
+            "Medical registration number must include at least one digit (e.g. KMC-48291 or MMC/2018/1234)"
+        ),
 
     registrationCouncil: requiredTrimmedString("registrationCouncil", 150),
 

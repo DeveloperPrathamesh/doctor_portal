@@ -5,6 +5,8 @@ import cookieParser from "cookie-parser";
 import authRoutes from "./routes/auth.routes.js";
 import patientsRoutes from "./routes/patients.routes.js";
 import doctorsRoutes from "./routes/doctors.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
+import adminDoctorsRoutes from "./routes/adminDoctors.routes.js";
 
 const app = express();
 
@@ -39,6 +41,8 @@ app.get("/api/health", (req, res) => {
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/patients", patientsRoutes);
 app.use("/api/v1/doctors", doctorsRoutes);
+app.use("/api/v1/admin", adminRoutes);
+app.use("/api/v1/admin/doctors", adminDoctorsRoutes);
 
 app.use((err, req, res, next) => {
     if (err instanceof SyntaxError && err.status === 400 && "body" in err) {

@@ -20,6 +20,7 @@
 }
 
 .navbar-scrolled {
+  background: var(--bg-secondary);
   border-bottom-color: var(--border-color);
   box-shadow: var(--shadow-sm);
 }

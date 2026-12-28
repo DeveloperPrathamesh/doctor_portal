@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   User,
@@ -20,6 +20,58 @@ import { apiRequest } from '../lib/apiClient';
 import SearchableSelect from '../components/SearchableSelect';
 
 const OTP_RESEND_SECONDS = 60;
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const REG_NUM_ALLOWED_REGEX = /^[A-Za-z0-9][A-Za-z0-9\s/.\-]*$/;
+
+const isValidPhoneNumber = (raw) => {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || !/^[\d+\s\-()]+$/.test(trimmed)) return false;
+  if (trimmed.indexOf('+', 1) !== -1) return false;
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/[^\d]/g, '');
+
+  if (!hasPlus && digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) return true;
+  if (!hasPlus && digits.length === 11 && /^0[6-9]\d{9}$/.test(digits)) return true;
+  if (digits.length === 12 && /^91[6-9]\d{9}$/.test(digits)) return true;
+  if (hasPlus && /^[1-9]\d{7,14}$/.test(digits)) {
+    return digits.startsWith('91') ? /^91[6-9]\d{9}$/.test(digits) : true;
+  }
+  return false;
+};
+
+const validateEmailField = (raw) => {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null; // Optional
+  if (trimmed.length > 254 || !EMAIL_REGEX.test(trimmed)) {
+    return 'Please enter a valid email address (e.g. priya@example.com).';
+  }
+  return null;
+};
+
+const validatePhoneField = (raw) => {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return 'Mobile number is required.';
+  if (!isValidPhoneNumber(trimmed)) {
+    return 'Enter a valid 10-digit Indian mobile number or E.164 format (e.g. +919876543210).';
+  }
+  return null;
+};
+
+const validateRegistrationNumberField = (raw) => {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return 'Medical registration number is required.';
+  if (trimmed.length < 4) return 'Registration number must be at least 4 characters long.';
+  if (trimmed.length > 80) return 'Registration number must not exceed 80 characters.';
+  if (!REG_NUM_ALLOWED_REGEX.test(trimmed)) {
+    return "May only contain letters, numbers, spaces, '/', '-', or '.'.";
+  }
+  if (!/\d/.test(trimmed)) {
+    return 'Registration number must include at least one digit (e.g. KMC-48291).';
+  }
+  return null;
+};
 
 const INITIAL_PATIENT = {
   fullName: '',
@@ -67,6 +119,25 @@ export default function RegisterPage() {
   const [otpError, setOtpError] = useState(null);
   const [verifiedPhone, setVerifiedPhone] = useState(null);
   const [resendTimer, setResendTimer] = useState(0);
+
+  const errorAlertRef = useRef(null);
+  const [errorTrigger, setErrorTrigger] = useState(0);
+
+  const showErrorAndScroll = (message) => {
+    setError(message);
+    setErrorTrigger((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (!error || errorTrigger === 0) return;
+    requestAnimationFrame(() => {
+      if (errorAlertRef.current) {
+        errorAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }, [error, errorTrigger]);
 
   // Dynamic dropdown options for doctor registration
   const [regOptions, setRegOptions] = useState({ states: [], councils: [] });
@@ -133,12 +204,28 @@ export default function RegisterPage() {
   const updateDoctor = (field) => (e) => {
     const val = e.target.value;
     setDoctorForm((prev) => ({ ...prev, [field]: val }));
-    if (field === 'phoneNumber' && verifiedPhone && val.trim() !== verifiedPhone) {
-      setVerifiedPhone(null);
-      setOtpSent(false);
-      setOtpInput('');
-      setOtpMessage(null);
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
     }
+    if (field === 'phoneNumber') {
+      if (otpError) setOtpError(null);
+      if (verifiedPhone && val.trim() !== verifiedPhone) {
+        setVerifiedPhone(null);
+        setOtpSent(false);
+        setOtpInput('');
+        setOtpMessage(null);
+      }
+    }
+  };
+
+  const handleDoctorFieldBlur = (field) => () => {
+    let message = null;
+    if (field === 'phoneNumber') message = validatePhoneField(doctorForm.phoneNumber);
+    if (field === 'email') message = validateEmailField(doctorForm.email);
+    if (field === 'medicalRegistrationNumber') {
+      message = validateRegistrationNumberField(doctorForm.medicalRegistrationNumber);
+    }
+    setFieldErrors((prev) => ({ ...prev, [field]: message || undefined }));
   };
 
   const handleSendOtp = async () => {
@@ -146,8 +233,10 @@ export default function RegisterPage() {
     setOtpMessage(null);
     setError(null);
 
-    if (!currentPhone.trim()) {
-      setOtpError('Please enter your mobile number first.');
+    const phoneErr = validatePhoneField(currentPhone);
+    if (phoneErr) {
+      setOtpError(phoneErr);
+      setFieldErrors((prev) => ({ ...prev, phoneNumber: phoneErr }));
       return;
     }
 
@@ -193,8 +282,24 @@ export default function RegisterPage() {
     setError(null);
     setFieldErrors({});
 
+    if (roleTab === 'doctor') {
+      const nextErrors = {};
+      const phoneErr = validatePhoneField(doctorForm.phoneNumber);
+      const emailErr = validateEmailField(doctorForm.email);
+      const regErr = validateRegistrationNumberField(doctorForm.medicalRegistrationNumber);
+      if (phoneErr) nextErrors.phoneNumber = phoneErr;
+      if (emailErr) nextErrors.email = emailErr;
+      if (regErr) nextErrors.medicalRegistrationNumber = regErr;
+
+      if (Object.keys(nextErrors).length > 0) {
+        setFieldErrors(nextErrors);
+        showErrorAndScroll('Please fix the highlighted validation errors before creating your account.');
+        return;
+      }
+    }
+
     if (!isPhoneVerified) {
-      setError('Please verify your mobile number with OTP before creating your account.');
+      showErrorAndScroll('Please verify your mobile number with OTP before creating your account.');
       return;
     }
 
@@ -246,7 +351,7 @@ export default function RegisterPage() {
         }
         setFieldErrors(mapped);
       }
-      setError(err?.message || 'Unable to complete registration. Please check your details.');
+      showErrorAndScroll(err?.message || 'Unable to complete registration. Please check your details.');
     } finally {
       setSubmitting(false);
     }
@@ -295,7 +400,7 @@ export default function RegisterPage() {
     );
   }
 
-  const renderPhoneAndOtpBlock = (idPrefix, phoneValue, onPhoneChange) => (
+  const renderPhoneAndOtpBlock = (idPrefix, phoneValue, onPhoneChange, onPhoneBlur) => (
     <>
       <div className="auth-field">
         <label htmlFor={`${idPrefix}-phone`}>Phone Number *</label>
@@ -309,6 +414,7 @@ export default function RegisterPage() {
               placeholder="+919876543210"
               value={phoneValue}
               onChange={onPhoneChange}
+              onBlur={onPhoneBlur}
               disabled={isPhoneVerified}
               required
             />
@@ -426,7 +532,7 @@ export default function RegisterPage() {
         </div>
 
         {error && (
-          <div className="auth-alert auth-alert-error" role="alert">
+          <div ref={errorAlertRef} className="auth-alert auth-alert-error" role="alert" tabIndex={-1}>
             <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '1px' }} />
             <span>{error}</span>
           </div>
@@ -615,7 +721,12 @@ export default function RegisterPage() {
                 )}
               </div>
 
-              {renderPhoneAndOtpBlock('d', doctorForm.phoneNumber, updateDoctor('phoneNumber'))}
+              {renderPhoneAndOtpBlock(
+                'd',
+                doctorForm.phoneNumber,
+                updateDoctor('phoneNumber'),
+                handleDoctorFieldBlur('phoneNumber')
+              )}
 
               <div className="auth-grid-2">
                 <div className="auth-field">
@@ -631,6 +742,7 @@ export default function RegisterPage() {
                       placeholder="priya@example.com"
                       value={doctorForm.email}
                       onChange={updateDoctor('email')}
+                      onBlur={handleDoctorFieldBlur('email')}
                     />
                   </div>
                   {fieldErrors.email && (
@@ -678,6 +790,8 @@ export default function RegisterPage() {
                     placeholder="KMC-48291"
                     value={doctorForm.medicalRegistrationNumber}
                     onChange={updateDoctor('medicalRegistrationNumber')}
+                    onBlur={handleDoctorFieldBlur('medicalRegistrationNumber')}
+                    maxLength={80}
                     required
                   />
                   {fieldErrors.medicalRegistrationNumber && (

@@ -24,6 +24,7 @@ const PATIENT_NAV_LINKS = [
 // Only existing implemented doctor routes are shown until future pages ship
 const DOCTOR_NAV_LINKS = [
   { href: '/doctor-dashboard', label: 'Doctor Dashboard' },
+  { href: '/doctor-profile', label: 'My Profile' },
 ];
 
 // Reserved for admin portal — never shows patient or doctor links
@@ -127,11 +128,17 @@ export default function Navbar() {
           </button>
           {isAuthenticated ? (
             <>
-              {isPatient || isSuperAdmin ? (
+              {isPatient || isSuperAdmin || isDoctor ? (
                 <Link
-                  href={isSuperAdmin ? '/admin' : '/profile'}
+                  href={isSuperAdmin ? '/admin' : isDoctor ? '/doctor-profile' : '/profile'}
                   className="nav-user-pill"
-                  title={isSuperAdmin ? 'Go to Admin Dashboard' : 'View & edit your profile'}
+                  title={
+                    isSuperAdmin
+                      ? 'Go to Admin Dashboard'
+                      : isDoctor
+                        ? 'View & manage your doctor profile'
+                        : 'View & edit your profile'
+                  }
                   style={{ textDecoration: 'none' }}
                 >
                   <User size={13} />

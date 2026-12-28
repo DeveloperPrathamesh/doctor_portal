@@ -27,7 +27,7 @@ import './admin.css';
 
 const ADMIN_NAV_ITEMS = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboard, implemented: true },
-  { href: '/admin/doctors', label: 'Doctors', icon: Stethoscope, implemented: false },
+  { href: '/admin/doctors', label: 'Doctors', icon: Stethoscope, implemented: true },
   { href: '/admin/clinics', label: 'Clinics', icon: Building2, implemented: false },
   { href: '/admin/users', label: 'Users', icon: Users, implemented: false },
   { href: '/admin/subscriptions', label: 'Subscriptions', icon: CreditCard, implemented: false },
@@ -94,7 +94,10 @@ function AdminShell({ children }) {
         <nav className="admin-nav">
           {ADMIN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active =
+              item.href === '/admin'
+                ? pathname === '/admin'
+                : pathname === item.href || pathname?.startsWith(`${item.href}/`);
 
             if (!item.implemented) {
               return (

@@ -17,6 +17,16 @@ export const findDistinctRegistrationOptions = async (connection) => {
     };
 };
 
+export const findAllActiveSpecialties = async (connection) => {
+    const [rows] = await connection.execute(
+        `SELECT id, specialty_code, specialty_name
+         FROM specialties
+         WHERE is_active = 1
+         ORDER BY specialty_name ASC`
+    );
+    return rows;
+};
+
 export const findDoctorProfileByUserId = async (connection, userId) => {
     const [rows] = await connection.execute(
         `SELECT
@@ -45,6 +55,135 @@ export const findDoctorProfileByUserId = async (connection, userId) => {
         [userId]
     );
     return rows[0] || null;
+};
+
+export const findDoctorProfileForUpdate = async (connection, userId) => {
+    const [rows] = await connection.execute(
+        `SELECT id, user_id, profile_status
+         FROM doctor_profiles
+         WHERE user_id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [userId]
+    );
+    return rows[0] || null;
+};
+
+export const findDoctorSubmissionContextForUpdate = async (connection, userId) => {
+    const [rows] = await connection.execute(
+        `SELECT
+            dp.id,
+            dp.user_id,
+            dp.profile_status,
+            dp.submission_version,
+            dp.medical_registration_number,
+            dp.registration_council,
+            dp.registration_state,
+            dp.professional_title,
+            u.full_name,
+            u.phone_number,
+            u.email
+         FROM doctor_profiles dp
+         JOIN users u ON u.id = dp.user_id
+         WHERE dp.user_id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [userId]
+    );
+    return rows[0] || null;
+};
+
+export const countActiveDoctorSpecialties = async (connection, doctorProfileId) => {
+    const [rows] = await connection.execute(
+        `SELECT COUNT(*) AS cnt
+         FROM doctor_specialties ds
+         JOIN specialties s ON s.id = ds.specialty_id
+         WHERE ds.doctor_profile_id = ?
+           AND s.is_active = 1`,
+        [doctorProfileId]
+    );
+    return Number(rows[0]?.cnt || 0);
+};
+
+export const countDoctorQualifications = async (connection, doctorProfileId) => {
+    const [rows] = await connection.execute(
+        `SELECT COUNT(*) AS cnt
+         FROM doctor_qualifications
+         WHERE doctor_profile_id = ?`,
+        [doctorProfileId]
+    );
+    return Number(rows[0]?.cnt || 0);
+};
+
+export const findDoctorDocumentTypes = async (connection, doctorProfileId) => {
+    const [rows] = await connection.execute(
+        `SELECT DISTINCT document_type
+         FROM doctor_verification_documents
+         WHERE doctor_profile_id = ?`,
+        [doctorProfileId]
+    );
+    return rows.map((r) => r.document_type);
+};
+
+export const markDoctorProfileSubmitted = async (
+    connection,
+    { doctorProfileId, newVersion }
+) => {
+    await connection.execute(
+        `UPDATE doctor_profiles
+         SET profile_status = 'PENDING_REVIEW',
+             submitted_at = CURRENT_TIMESTAMP,
+             submission_version = ?
+         WHERE id = ?`,
+        [newVersion, doctorProfileId]
+    );
+    const [rows] = await connection.execute(
+        `SELECT submitted_at, submission_version
+         FROM doctor_profiles
+         WHERE id = ?
+         LIMIT 1`,
+        [doctorProfileId]
+    );
+    return rows[0];
+};
+
+export const insertDoctorSubmissionHistory = async (
+    connection,
+    { doctorProfileId, userId, submissionVersion }
+) => {
+    const [result] = await connection.execute(
+        `INSERT INTO doctor_verification_history (
+            doctor_profile_id,
+            from_status,
+            to_status,
+            action_type,
+            actor_type,
+            changed_by_user_id,
+            submission_version
+         ) VALUES (?, 'DRAFT', 'PENDING_REVIEW', 'SUBMITTED', 'DOCTOR', ?, ?)`,
+        [doctorProfileId, userId, submissionVersion]
+    );
+    return result.insertId;
+};
+
+// Explicitly excludes admin-only internal_notes
+export const findMyDoctorVerificationHistory = async (connection, doctorProfileId) => {
+    const [rows] = await connection.execute(
+        `SELECT
+            id,
+            from_status,
+            to_status,
+            action_type,
+            actor_type,
+            message_to_doctor,
+            submission_version,
+            created_at
+         FROM doctor_verification_history
+         WHERE doctor_profile_id = ?
+         ORDER BY created_at DESC, id DESC`,
+        [doctorProfileId]
+    );
+    return rows;
 };
 
 export const findDoctorSpecialties = async (connection, doctorProfileId) => {
@@ -103,6 +242,68 @@ export const findDoctorVerificationDocumentsMeta = async (connection, doctorProf
         [doctorProfileId]
     );
     return rows;
+};
+
+// Internal streaming lookup only — NEVER return storage_key in JSON responses
+export const findDoctorDocumentStorageByIdAndDoctor = async (
+    connection,
+    doctorProfileId,
+    documentId
+) => {
+    const [rows] = await connection.execute(
+        `SELECT id, doctor_profile_id, storage_key, original_file_name, mime_type, file_size_bytes
+         FROM doctor_verification_documents
+         WHERE id = ?
+           AND doctor_profile_id = ?
+         LIMIT 1`,
+        [documentId, doctorProfileId]
+    );
+    return rows[0] || null;
+};
+
+export const insertDoctorVerificationDocument = async (
+    connection,
+    {
+        doctorProfileId,
+        documentType,
+        documentLabel,
+        storageProvider = "PRIVATE_LOCAL",
+        storageKey,
+        originalFileName,
+        mimeType,
+        fileSizeBytes,
+        checksumSha256,
+        uploadedByUserId,
+    }
+) => {
+    const [result] = await connection.execute(
+        `INSERT INTO doctor_verification_documents (
+            doctor_profile_id,
+            document_type,
+            document_label,
+            storage_provider,
+            storage_key,
+            original_file_name,
+            mime_type,
+            file_size_bytes,
+            checksum_sha256,
+            verification_status,
+            uploaded_by_user_id
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+        [
+            doctorProfileId,
+            documentType,
+            documentLabel,
+            storageProvider,
+            storageKey,
+            originalFileName,
+            mimeType,
+            fileSizeBytes,
+            checksumSha256,
+            uploadedByUserId,
+        ]
+    );
+    return result.insertId;
 };
 
 export const findActiveSpecialtyIds = async (connection, specialtyIds) => {
